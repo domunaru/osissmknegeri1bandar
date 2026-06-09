@@ -4,7 +4,7 @@ name: Deploy to GitHub Pages
 on:
   push:
     branches:
-      - main  # Jalankan workflow setiap kali push/upload ke branch main
+      - main  # Jalankan workflow setiap kali push ke branch "main"
 
 # Berikan izin yang diperlukan untuk menerbitkan ke GitHub Pages
 permissions:
@@ -12,7 +12,7 @@ permissions:
   pages: write
   id-token: write
 
-# Batalkan proses deployment yang sedang berjalan jika ada perubahan baru
+# Batalkan proses deployment yang sedang berjalan jika ada push baru
 concurrency:
   group: "pages"
   cancel-in-progress: true
@@ -31,18 +31,25 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: 'npm'
-          cache-dependency-path: 'osis-smkn-1-bandar/package-lock.json'
 
-      - name: Install Dependencies
+      - name: Detect, Install, and Build Project
         run: |
-          cd osis-smkn-1-bandar
-          npm ci
-
-      - name: Build Project
-        run: |
-          cd osis-smkn-1-bandar
+          # 1. Cari folder yang berisi package.json secara dinamis (mengabaikan node_modules)
+          TARGET_DIR=$(find . -name "package.json" -not -path "*/node_modules/*" | head -n 1 | xargs dirname)
+          echo "Menemukan file konfigurasi di folder: $TARGET_DIR"
+          
+          # 2. Pindah ke folder tersebut dan jalankan instalasi + build
+          cd "$TARGET_DIR"
+          npm install
           npm run build
+          
+          # 3. Temukan folder hasil build (dist) secara dinamis
+          DIST_PATH=$(find . -name "dist" -type d -not -path "*/node_modules/*" | head -n 1)
+          echo "Menemukan folder hasil build di: $DIST_PATH"
+          
+          # 4. Salin hasil build ke folder terpusat di root untuk di-upload
+          mkdir -p "$GITHUB_WORKSPACE/deploy-dist"
+          cp -r "$DIST_PATH"/* "$GITHUB_WORKSPACE/deploy-dist/"
 
       - name: Setup Pages
         uses: actions/configure-pages@v4
@@ -50,7 +57,7 @@ jobs:
       - name: Upload Artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: 'osis-smkn-1-bandar/dist'
+          path: './deploy-dist'
 
       - name: Deploy to GitHub Pages
         id: deployment
